@@ -1,0 +1,22 @@
+# Godot 4
+.godot/
+.import/
+*.translation
+export_credentials.cfg
+mono_crash.*.json
+.mono/
+data_*/
+
+# Built game / shareable copies (rebuilt from source, too big for git)
+_export/
+_share/
+*.exe
+*.pck
+*.zip
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+.vscode/
