@@ -16,6 +16,23 @@ The renderer is **Forward+**, which the volumetric god-rays and the Silent
 Grove's fog need. Everything else works on any recent GPU. If it runs slowly,
 lower **Settings → Quality**.
 
+## Style test glade (look development)
+
+`scenes/test/style_glade.tscn` is a small stand-alone glade for trying out
+the "lush storybook realism" look described in
+[docs/style-guide.md](docs/style-guide.md). It is not part of the game: open
+the scene and press **F6**. Keys **1 / 2 / 3** switch between Morning mist,
+Golden hour and Dusk; drag to look around, wheel to zoom, **F** toggles fog.
+
+Its trees, rocks, ferns, grass, mushrooms, ground and the Music Seeker are
+made in Blender by script and exported to `assets/glade/` (Blender is only
+needed to change them). To rebuild them:
+
+```
+F:\Blender\blender.exe --background --python art/blender/build_glade_assets.py
+F:\Blender\blender.exe --background --python art/blender/build_music_seeker.py
+```
+
 ## What's in the demo
 
 **Castle Keep Studios intro.** Each time the game launches, a short studio
