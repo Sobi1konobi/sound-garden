@@ -81,10 +81,9 @@ func _ready() -> void:
 	play_grid.add_child(UI.label("PLAYING", 16, UI.bold(), UI.GOLD))
 	play_grid.add_child(Control.new())
 	_option_row(play_grid, "Notes", "play_style", ["Classic (1-7)", "Fingerings (1-4 + click)"])
-	_option_row(play_grid, "Tuning", "tuning", ["Off", "Easy", "Normal", "Hard"])
 	_option_row(play_grid, "Rhythm", "rhythm", ["Off", "On-beat bonus", "Strict"])
 	_check_row(play_grid, "Bow & pluck with mouse", "string_strokes", false)
-	var pblurb := UI.label("Fingerings: hold a shape on keys 1-4, then click to play.\nTuning (every instrument): move the mouse up or down until the pitch gauge by the note bar reads IN TUNE.\nRhythm: play combo notes as the ring closes on the beat.\nBow: sweep the mouse to bow the violin; flick it to pluck the harp.", 15, null, Color(1, 1, 1, 0.6))
+	var pblurb := UI.label("Fingerings: hold a shape on keys 1-4, then click to play.\nPitch: scroll the mouse wheel to set the pitch gauge HIGH, MIDDLE or LOW on any instrument.\nRhythm: play combo notes as the ring closes on the beat.\nBow: sweep the mouse to bow the violin; flick it to pluck the harp.", 15, null, Color(1, 1, 1, 0.6))
 	pblurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	pblurb.custom_minimum_size = Vector2(380, 0)
 	keys.add_child(pblurb)

@@ -138,44 +138,23 @@ func _stream_for(cache: Dictionary, freq: float) -> AudioStreamWAV:
 
 
 ## Plays note i on the flute, at the pitch it has in the current region.
-func play_note(i: int, volume_db: float = 0.0) -> void:
+## `octave` shifts it up or down by whole octaves (the pitch gauge).
+func play_note(i: int, volume_db: float = 0.0, octave: int = 0) -> void:
 	if i < 0 or i >= GameState.NOTE_COUNT:
 		return
-	var f := note_freq(i)
+	var f := note_freq(i) * pow(2.0, float(octave))
 	var st := _stream_for(_flute_by_freq, f)
 	if st == null:
 		return
 	_play_stream(st, volume_db, f / float(_nearest_key(_flute_by_freq, f)))
 
 
-## A steady, seamlessly looping flute-like tone at TUNE_HZ, for holding a
-## note while it's tuned (retune it with pitch_scale). Built on first use.
-const TUNE_PERIOD := 61                      # samples per cycle
-const TUNE_HZ := float(RATE) / TUNE_PERIOD   # about 524.6 Hz
-var _tune_tone: AudioStreamWAV = null
-
-func tuning_tone() -> AudioStreamWAV:
-	if _tune_tone != null:
-		return _tune_tone
-	var n := TUNE_PERIOD * 256
-	var out := PackedFloat32Array()
-	out.resize(n)
-	for i in n:
-		var ph := TAU * float(i % TUNE_PERIOD) / TUNE_PERIOD
-		out[i] = (sin(ph) + 0.24 * sin(2.0 * ph) + 0.06 * sin(3.0 * ph)) * 0.3
-	_tune_tone = _wav(out)
-	_tune_tone.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	_tune_tone.loop_begin = 0
-	_tune_tone.loop_end = n
-	return _tune_tone
-
-
 ## Plays note i on the harp.
-func play_harp(i: int, volume_db: float = 0.0) -> void:
-	var f := note_freq(i)
+func play_harp(i: int, volume_db: float = 0.0, octave: int = 0) -> void:
+	var f := note_freq(i) * pow(2.0, float(octave))
 	var st := _stream_for(_harp_by_freq, f)
 	if st == null:
-		play_note(i, volume_db - 4.0)
+		play_note(i, volume_db - 4.0, octave)
 		return
 	_play_stream(st, volume_db, f / float(_nearest_key(_harp_by_freq, f)))
 

@@ -1,7 +1,5 @@
 extends Control
 ## The playing-technique overlay beside the crosshair:
-##  - the breath left while a wind note is held and tuned (the tuning itself
-##    shows on the note bar's pitch gauge),
 ##  - the violin bow's stroke (where the bow is along its length, and how
 ##    hard it's moving),
 ##  - the harp's "flick" prompt while a note waits to be plucked.
@@ -9,7 +7,6 @@ extends Control
 var player: Node
 var font: Font
 var _t := 0.0
-var _tune_a := 0.0
 var _bow_a := 0.0
 var _pluck_a := 0.0
 
@@ -22,11 +19,9 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	var ok := player != null and is_instance_valid(player) and GameState.in_game
-	var tuning := ok and bool(player.get("tuning")) and GameState.instrument in ["flute", "trumpet"]
 	var bowing := ok and GameState.instrument == "violin" and bool(GameState.settings.get("string_strokes", true)) \
 		and int(player.get("_bow_note")) >= 0
 	var plucking := ok and int(player.get("pluck_note")) >= 0
-	_tune_a = move_toward(_tune_a, 1.0 if tuning else 0.0, delta * (12.0 if tuning else 5.0))
 	_bow_a = move_toward(_bow_a, 1.0 if bowing else 0.0, delta * 6.0)
 	_pluck_a = move_toward(_pluck_a, 1.0 if plucking else 0.0, delta * (14.0 if plucking else 6.0))
 	queue_redraw()
@@ -34,8 +29,6 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var c := get_viewport_rect().size * 0.5
-	if _tune_a > 0.01 and player != null and is_instance_valid(player):
-		_draw_breath(c + Vector2(0.0, 70.0), _tune_a)
 	if _bow_a > 0.01 and player != null and is_instance_valid(player):
 		_draw_bow(c + Vector2(0.0, 92.0), _bow_a)
 	if _pluck_a > 0.01:
@@ -45,15 +38,6 @@ func _draw() -> void:
 func _text(pos: Vector2, txt: String, fs: int, col: Color, w: float = 160.0) -> void:
 	draw_string_outline(font, pos - Vector2(w * 0.5, 0), txt, HORIZONTAL_ALIGNMENT_CENTER, w, fs, 5, Color(0, 0, 0, 0.6 * col.a))
 	draw_string(font, pos - Vector2(w * 0.5, 0), txt, HORIZONTAL_ALIGNMENT_CENTER, w, fs, col)
-
-
-## A small breath bar under the crosshair while a wind note is held.
-func _draw_breath(c: Vector2, a: float) -> void:
-	var left := float(player.call("breath_left"))
-	draw_rect(Rect2(c.x - 40.0, c.y, 80.0, 5.0), Color(0, 0, 0, 0.55 * a))
-	var bc := Color(0.6, 0.9, 1.0, a) if left > 0.3 else Color(1.0, 0.45, 0.35, a)
-	draw_rect(Rect2(c.x - 40.0, c.y, 80.0 * left, 5.0), bc)
-	_text(Vector2(c.x, c.y + 20.0), "breath", 12, Color(1, 1, 1, 0.5 * a), 80.0)
 
 
 func _draw_bow(c: Vector2, a: float) -> void:

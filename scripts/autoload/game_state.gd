@@ -106,8 +106,9 @@ var pending_region := 0          # the region main.gd builds on its next load
 var has_harp := false
 var has_violin := false
 var has_trumpet := false
-## The trumpet plays each note low, middle or high (an octave apart):
-## -1, 0 or 1. The mouse wheel moves it.
+## The pitch gauge: every instrument plays each note low, middle or high
+## (an octave apart): -1, 0 or 1. The mouse wheel moves it. (Named for the
+## trumpet, which had it first; pitch-locked puzzles still want the trumpet.)
 var trumpet_pitch := 0
 ## The pitch of the note being played or landing right now: the trumpet's
 ## pitch for a trumpet note, 0 for any other instrument. Puzzles and
@@ -151,7 +152,6 @@ var settings := {
 	"minimap": true,
 	# how instruments are played (see the "Playing" section in Settings)
 	"play_style": 1,      # 0 classic (1-7 play the notes), 1 fingerings (hold 1-4, then click to blow)
-	"tuning": 2,          # every instrument: 0 off, 1 easy, 2 normal, 3 hard (tune the held note with the mouse)
 	"rhythm": 1,          # combat: 0 off, 1 on-beat bonus, 2 strict (off-beat notes break the combo)
 	"string_strokes": true,   # violin: move the mouse to bow  ·  harp: flick the mouse to pluck
 }
@@ -284,16 +284,6 @@ func degree_for_holes(mask: int) -> int:
 func fingered_note() -> int:
 	var d := degree_for_holes(held_holes())
 	return -1 if d < 0 else int(scale()[d])
-
-
-## How strict the tuning is: [start offset min, max, in-tune
-## zone, wobble] in semitones. Empty when tuning is off.
-func tuning_params() -> Array:
-	match int(settings.get("tuning", 2)):
-		1: return [0.3, 0.6, 0.24, 0.03]
-		2: return [0.4, 0.9, 0.15, 0.05]
-		3: return [0.55, 1.2, 0.09, 0.08]
-	return []
 
 
 func rhythm_mode() -> int:

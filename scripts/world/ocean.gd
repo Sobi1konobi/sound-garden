@@ -2889,11 +2889,11 @@ func _on_note_played(n: int, pos: Vector3) -> void:
 	for k in 2:
 		get_tree().create_timer(0.42 * (k + 1)).timeout.connect(func() -> void:
 			if inst == "harp":
-				Audio.play_harp(n, -9.0 - k * 7.0)
+				Audio.play_harp(n, -9.0 - k * 7.0, pitch)
 			elif inst == "trumpet":
 				Audio.play_trumpet(n, pitch, -9.0 - k * 7.0)
 			else:
-				Audio.play_note(n, -9.0 - k * 7.0)
+				Audio.play_note(n, -9.0 - k * 7.0, pitch)
 			for cr in _crystals:
 				if (cr as Node3D).global_position.distance_to(pos) < 30.0:
 					FX.sparkle_burst(self, (cr as Node3D).global_position + Vector3(0, 3.0, 0), GameState.NOTE_COLORS[n], 3, 0.8, 0.1))
