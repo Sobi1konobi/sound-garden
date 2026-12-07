@@ -181,6 +181,10 @@ func apply_appearance(c: Dictionary) -> void:
 	_skel = null
 	_ankle_l = null
 	_ankle_r = null
+	_sk = null
+	_sk_nodes.clear()
+	_scarf_node = null
+	_skirt_node = null
 
 	var skin := _pick(GameState.SKIN_TONES, c, "skin", 1)
 	var hair := _pick(GameState.HAIR_COLORS, c, "hair_color", 0)
@@ -236,7 +240,8 @@ func apply_appearance(c: Dictionary) -> void:
 	(m["mark"] as StandardMaterial3D).emission = mark_col
 	(m["mark"] as StandardMaterial3D).emission_energy_multiplier = 0.35
 
-	_build_adventurer(float(c.get("height", 1.0)))
+	if not _build_seeker(float(c.get("height", 1.0))):
+		_build_adventurer(float(c.get("height", 1.0)))
 	# instruments ride on the traveler's back (positions are from the spine)
 	FLUTE_STOWED = Transform3D(Basis.from_euler(Vector3(0.0, 0.0, 0.95)), Vector3(0.0, 0.17, 0.125))
 	HARP_STOWED = Transform3D(Basis.from_euler(Vector3(0.12, PI, 0.0)), Vector3(0.02, -0.12, 0.16))
@@ -1496,6 +1501,9 @@ func _skinned_tube(a: Node3D, b: Node3D, profile: Array, blend_y: float, blend_w
 
 
 func _sync_skeleton() -> void:
+	if _sk != null:
+		_sync_seeker()
+		return
 	if _skel == null:
 		return
 	for i in _bone_nodes.size():
@@ -1915,6 +1923,19 @@ func animate(delta: float, speed: float, on_floor: bool, vel_y: float, play_targ
 		_pack_y = clampf(ps.x, -0.025, 0.025)
 		_pack.position = _pack_base + Vector3(0, _pack_y, 0)
 		_pack.rotation.x = -_pack_y * 2.0
+
+	# the Seeker's scarf tail and long back panels lag behind and swing
+	if _scarf_node != null:
+		var sx := _spring(_sc_a.x, _sc_v.x, -0.08 - trail * 0.55 - _lean * 0.4 + sin(_t * 5.3) * 0.05 * (0.25 + trail) + _hip_vel * 0.04, 70.0, 7.0, delta)
+		var sz := _spring(_sc_a.y, _sc_v.y, sin(_t * 3.7) * 0.08 * trail + sl * 0.06 * gait, 60.0, 6.0, delta)
+		_sc_a = Vector2(clampf(sx.x, -1.2, 0.3), clampf(sz.x, -0.4, 0.4))
+		_sc_v = Vector2(sx.y, sz.y)
+		_scarf_node.rotation = Vector3(_sc_a.x, 0.0, _sc_a.y)
+	if _skirt_node != null:
+		var sb := _spring(_sb_a, _sb_v, -trail * 0.32 - 0.25 * _air * smoothstep(0.0, -6.0, vel_y) + sin(_t * 4.1) * 0.03 * trail, 90.0, 9.0, delta)
+		_sb_a = clampf(sb.x, -0.7, 0.15)
+		_sb_v = sb.y
+		_skirt_node.rotation.x = _sb_a
 
 	# blinking
 	_blink_t -= delta
@@ -2568,3 +2589,183 @@ func _build_adventurer(height: float) -> void:
 		mi.position = -(at[joint][1] as Vector3)
 		node.add_child(mi)
 
+
+
+# ================================================================ the Seeker
+# The Seeker (assets/characters/seeker/seeker.glb) is built in Blender by
+# tools/seeker/build_seeker.py: one skinned mesh on an armature whose bones are
+# this rig's joints. A joint node is made for every bone, the animation above
+# drives the joint nodes as it always has, and each frame their transforms are
+# copied into the model's skeleton.
+
+const SEEKER_PATH := "res://assets/characters/seeker/seeker.glb"
+static var _seeker_scene: PackedScene = null
+var _sk: Skeleton3D
+var _sk_nodes: Array[Node3D] = []
+var _sk_rest: Array[Basis] = []
+var _sk_to_rig := Transform3D.IDENTITY
+var _sk_glob: Array[Transform3D] = []
+var _scarf_node: Node3D
+var _skirt_node: Node3D
+var _sc_a := Vector2.ZERO
+var _sc_v := Vector2.ZERO
+var _sb_a := 0.0
+var _sb_v := 0.0
+
+
+## Loads the model (safe on a worker thread, done during loading).
+static func prewarm_seeker() -> void:
+	if _seeker_scene == null and ResourceLoader.exists(SEEKER_PATH):
+		_seeker_scene = load(SEEKER_PATH) as PackedScene
+
+
+static func _find_skeleton(n: Node) -> Skeleton3D:
+	if n is Skeleton3D:
+		return n
+	for c in n.get_children():
+		var s := _find_skeleton(c)
+		if s != null:
+			return s
+	return null
+
+
+static func _find_meshes(n: Node, out: Array) -> void:
+	if n is MeshInstance3D:
+		out.append(n)
+	for c in n.get_children():
+		_find_meshes(c, out)
+
+
+func _build_seeker(height: float) -> bool:
+	prewarm_seeker()
+	if _seeker_scene == null:
+		return false
+	var inst := _seeker_scene.instantiate() as Node3D
+	var skel := _find_skeleton(inst)
+	if skel == null:
+		inst.free()
+		return false
+	_rig = Node3D.new()
+	_rig_scale = Vector3.ONE * height
+	_rig.scale = _rig_scale
+	add_child(_rig)
+	_rig.add_child(inst)
+	# skeleton space -> rig space
+	var xf := skel.transform
+	var p := skel.get_parent() as Node3D
+	while p != null and p != _rig:
+		xf = p.transform * xf
+		p = p.get_parent() as Node3D
+	_sk_to_rig = xf
+	_sk = skel
+	var n := skel.get_bone_count()
+	var rest: Array[Transform3D] = []
+	for i in n:
+		rest.append(xf * skel.get_bone_global_rest(i))
+	# one joint node per bone, parents first
+	_sk_nodes.resize(n)
+	_sk_rest.resize(n)
+	_sk_glob.resize(n)
+	var done := 0
+	var guard := 0
+	while done < n and guard < n + 2:
+		guard += 1
+		for i in n:
+			if _sk_nodes[i] != null:
+				continue
+			var par := skel.get_bone_parent(i)
+			if par >= 0 and _sk_nodes[par] == null:
+				continue
+			var nd := Node3D.new()
+			nd.name = skel.get_bone_name(i)
+			if par < 0:
+				nd.position = rest[i].origin
+				_rig.add_child(nd)
+			else:
+				nd.position = rest[i].origin - rest[par].origin
+				_sk_nodes[par].add_child(nd)
+			_sk_nodes[i] = nd
+			_sk_rest[i] = rest[i].basis
+			done += 1
+	var J := {}
+	for i in n:
+		J[skel.get_bone_name(i)] = _sk_nodes[i]
+	for key in ["hips", "spine", "head", "hip_l", "knee_l", "ankle_l", "hip_r", "knee_r", "ankle_r", "sh_l", "el_l", "sh_r", "el_r", "grip_l"]:
+		if not J.has(key):
+			push_warning("Seeker model is missing the joint " + key)
+			_rig.queue_free()
+			_rig = null
+			_sk = null
+			_sk_nodes.clear()
+			return false
+	_hips = J["hips"]
+	_spine = J["spine"]
+	_head = J["head"]
+	_hip_l = J["hip_l"]
+	_knee_l = J["knee_l"]
+	_ankle_l = J["ankle_l"]
+	_hip_r = J["hip_r"]
+	_knee_r = J["knee_r"]
+	_ankle_r = J["ankle_r"]
+	_sh_l = J["sh_l"]
+	_el_l = J["el_l"]
+	_sh_r = J["sh_r"]
+	_el_r = J["el_r"]
+	for e in ["eye_l", "eye_r"]:
+		if J.has(e):
+			_eyes.append(J[e])
+	_scarf_node = J.get("scarf_tail")
+	_skirt_node = J.get("skirt_back")
+	_hip_base = _hips.position.y
+	_thigh_len = _knee_l.position.length()
+	_shin_len = _ankle_l.position.length()
+	_fore_len = (J["grip_l"] as Node3D).position.length()
+	# finish the imported materials for the game's lighting
+	var meshes := []
+	_find_meshes(inst, meshes)
+	for mi in meshes:
+		var m: Mesh = (mi as MeshInstance3D).mesh
+		for si in m.get_surface_count():
+			var mat := m.surface_get_material(si) as StandardMaterial3D
+			if mat != null:
+				_seeker_material(mat)
+	_sync_seeker()
+	return true
+
+
+func _seeker_material(m: StandardMaterial3D) -> void:
+	var n := m.resource_name
+	match n:
+		"skin":
+			m.subsurf_scatter_enabled = true
+			m.subsurf_scatter_strength = 0.3
+			m.rim_enabled = true
+			m.rim = 0.25
+			m.rim_tint = 0.6
+		"hair":
+			m.rim_enabled = true
+			m.rim = 0.3
+			m.rim_tint = 0.8
+			m.anisotropy_enabled = true
+			m.anisotropy = 0.6
+		"eye", "face":
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.render_priority = 1
+		"white", "blue", "hood", "tunic", "skirt", "apron", "tabard", "backpanel", "purple", "leggings", "fur":
+			m.rim_enabled = true
+			m.rim = 0.22
+			m.rim_tint = 0.85
+
+
+func _sync_seeker() -> void:
+	var inv := _sk_to_rig.affine_inverse()
+	var n := _sk_nodes.size()
+	for i in n:
+		_sk_glob[i] = inv * _rig_space(_sk_nodes[i]) * Transform3D(_sk_rest[i], Vector3.ZERO)
+	for i in n:
+		var par := _sk.get_bone_parent(i)
+		var local := _sk_glob[i] if par < 0 else _sk_glob[par].affine_inverse() * _sk_glob[i]
+		_sk.set_bone_pose_position(i, local.origin)
+		_sk.set_bone_pose_rotation(i, local.basis.get_rotation_quaternion())
+		_sk.set_bone_pose_scale(i, local.basis.get_scale())
