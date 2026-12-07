@@ -102,8 +102,8 @@ func _ready() -> void:
 	_start_warmup()
 	# meanwhile the Traveler's body is worked out on another thread, so
 	# building it later doesn't stall the loading animation
-	# (the Traveler is the adventurer model; its meshes decode on another thread)
-	_body_task = WorkerThreadPool.add_task(func() -> void: CharModel.prewarm_adventurer())
+	# (the Traveler is the Seeker model; it loads on another thread)
+	_body_task = WorkerThreadPool.add_task(func() -> void: CharModel.prewarm_seeker())
 	await forest.generate()
 	# the sun and moon, the night glow and the night flora
 	var dn := DayNight.new()

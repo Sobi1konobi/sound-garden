@@ -106,7 +106,22 @@ large two-post boards with their title painted on both faces,
 distance, at dusk and through the fog. Walk up and press **E** to read the
 whole text.
 
-**The Traveler model.** The Traveler is the adventurer model
+**The Traveler model.** The Traveler is now the Seeker
+(`assets/characters/seeker/seeker.glb`): a stylized anime heroine with a high
+bun in an engraved gold band, a blue hood worn down with a gold brooch, a
+choker with a crystal, a white-and-blue tunic with gold trim and a teal chest
+gem, a bronze pauldron on the right shoulder, a navy armband, silver-plated
+bracers with teal stones, layered belts with a gold ring buckle, pouches, a
+teal crystal and a tassel, a pleated blue-and-white skirt with a gold key-pattern
+hem, a blue apron and a purple tabard, and tall boots with fur cuffs, crossed
+straps, blue wraps and cream toe caps. She is built entirely by a Blender
+script (`tools/seeker/build_seeker.py`; see `tools/seeker/README.md`), about
+234,000 triangles, skinned to an armature whose bones are the animation rig's
+joints, so she walks, runs, jumps, dashes, flips, blinks and plays every
+instrument with the same animation as before; her scarf tail and long back
+panels swing as she moves. In the character creator only Height changes her.
+
+*Previous model (kept as a fallback if the Seeker file is missing):* the adventurer model
 (`sound_garden_adventurer_1.glb`): a storybook explorer with a big head, a
 high bun and ponytail, a blue scarf and tunic over a cream shirt, a glowing
 pendant, a music pouch and tall boots. It was converted to

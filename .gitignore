@@ -20,3 +20,7 @@ Thumbs.db
 desktop.ini
 *.tmp
 .vscode/
+
+# Blender
+*.blend1
+__pycache__/
