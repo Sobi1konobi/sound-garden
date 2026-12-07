@@ -72,6 +72,22 @@ func _ready() -> void:
 	open_binds.custom_minimum_size = Vector2(240, 50)
 	open_binds.pressed.connect(_show_binds.bind(true))
 	keys.add_child(open_binds)
+	# how the instruments are played
+	var play_grid := GridContainer.new()
+	play_grid.columns = 2
+	play_grid.add_theme_constant_override("h_separation", 14)
+	play_grid.add_theme_constant_override("v_separation", 10)
+	keys.add_child(play_grid)
+	play_grid.add_child(UI.label("PLAYING", 16, UI.bold(), UI.GOLD))
+	play_grid.add_child(Control.new())
+	_option_row(play_grid, "Notes", "play_style", ["Classic (1-7)", "Fingerings (1-4 + click)"])
+	_option_row(play_grid, "Tuning", "tuning", ["Off", "Easy", "Normal", "Hard"])
+	_option_row(play_grid, "Rhythm", "rhythm", ["Off", "On-beat bonus", "Strict"])
+	_check_row(play_grid, "Bow & pluck with mouse", "string_strokes", false)
+	var pblurb := UI.label("Fingerings: hold a shape on keys 1-4, then click to play.\nTuning: hold the flute or trumpet note, move the mouse up or down into the gold band, let go.\nRhythm: play combo notes as the ring closes on the beat.\nBow: sweep the mouse to bow the violin; flick it to pluck the harp.", 15, null, Color(1, 1, 1, 0.6))
+	pblurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pblurb.custom_minimum_size = Vector2(380, 0)
+	keys.add_child(pblurb)
 	_settings_page = columns
 
 	_binds_page = VBoxContainer.new()
@@ -154,13 +170,29 @@ func _slider_row(grid: GridContainer, text: String, key: String, lo: float, hi: 
 	s.value_changed.connect(_on_slider.bind(key))
 
 
-func _check_row(grid: GridContainer, text: String, key: String) -> void:
-	grid.add_child(UI.label(text, 22))
+func _check_row(grid: GridContainer, text: String, key: String, pad: bool = true) -> void:
+	grid.add_child(UI.label(text, 22 if pad else 19))
 	var c := CheckButton.new()
 	c.toggled.connect(_on_toggle.bind(key))
 	grid.add_child(c)
-	grid.add_child(Control.new())
+	if pad:
+		grid.add_child(Control.new())
 	_controls[key] = c
+
+
+## A drop-down for a setting stored as the chosen item's index.
+func _option_row(grid: GridContainer, text: String, key: String, items: Array) -> void:
+	grid.add_child(UI.label(text, 19))
+	var o := OptionButton.new()
+	for it in items:
+		o.add_item(it)
+	o.custom_minimum_size = Vector2(220, 0)
+	o.item_selected.connect(func(i: int) -> void:
+		GameState.settings[key] = i
+		GameState.save_settings()
+		GameState.settings_changed.emit())
+	grid.add_child(o)
+	_controls[key] = o
 
 
 func _quality_row(grid: GridContainer) -> void:

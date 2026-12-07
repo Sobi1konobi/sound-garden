@@ -310,6 +310,21 @@ func _draw_slots(th: Dictionary) -> void:
 		else:
 			draw_string_outline(font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 4, Color(0, 0, 0, 0.8))
 			draw_string(font, tp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.9, 0.88, 0.82, 0.92))
+		# with fingerings, each slot shows its shape on the four finger holes
+		# (filled: covered); the holes you're holding light up
+		if GameState.fingering_mode():
+			var mask: int = GameState.FINGERINGS[slot]
+			var held := GameState.held_holes()
+			var match_all := held == mask
+			for h in GameState.HOLES:
+				var hp := c + Vector2((float(h) - 1.5) * 11.0, r + 12.0)
+				var on := ((mask >> h) & 1) == 1
+				draw_circle(hp, 5.0, Color(0, 0, 0, 0.7))
+				if on:
+					var fc := Color(1.0, 0.95, 0.8) if match_all else Color(0.85, 0.8, 0.7, 0.85 if found else 0.4)
+					draw_circle(hp, 3.8, fc)
+				else:
+					draw_arc(hp, 3.2, 0.0, TAU, 12, Color(1, 1, 1, 0.5 if found else 0.25), 1.2, true)
 
 
 ## The flourish between two slots, in the instrument's style.

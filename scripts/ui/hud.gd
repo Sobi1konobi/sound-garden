@@ -4,6 +4,7 @@ extends Control
 
 const UI := preload("res://scripts/ui/ui_theme.gd")
 const InstrumentBar := preload("res://scripts/ui/instrument_bar.gd")
+const PlayMeter := preload("res://scripts/ui/play_meter.gd")
 
 var _game_ui: Control
 var _pips: Control
@@ -472,6 +473,7 @@ class ComboView extends Control:
 	var _fin_scale := 1.0
 	var _broke_t := -1.0
 	var _broke_center := Vector2.ZERO
+	var _last_phase := 1.0
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -512,8 +514,16 @@ class ComboView extends Control:
 				_combo.call("ensure")
 				if not GameState.get_meta("hint_combo", false):
 					GameState.set_meta("hint_combo", true)
-					GameState.show_message("Play the notes floating over it, in order (1-7 or click).\nA wrong note breaks the combo - start again from the first!", 6.0)
+					var how := "finger them on 1-4 and click" if GameState.fingering_mode() else "1-7 or click"
+					var beat := "\nPlay each one as the ring closes on the beat for a stronger note." if GameState.rhythm_mode() > 0 else ""
+					GameState.show_message("Play the notes floating over it, in order (%s).\nA wrong note breaks the combo - start again from the first!%s" % [how, beat], 7.0)
 		valid = _combo != null and is_instance_valid(_combo) and _target != null and is_instance_valid(_target)
+		# a soft tick on each beat of the creature's pulse
+		if valid and GameState.rhythm_mode() > 0 and not _combo.call("is_busy"):
+			var ph := float(_combo.call("beat_phase"))
+			if ph < _last_phase and float(_combo.get("shown_t")) > ComboS.BEAT_FIRST - 0.05:
+				Audio.play("pitch_tick", -17.0, 1.6)
+			_last_phase = ph
 		_alpha = move_toward(_alpha, 1.0 if valid else 0.0, delta * 6.0)
 		if valid:
 			_place(delta)
@@ -642,6 +652,8 @@ class ComboView extends Control:
 				_draw_bead(pos, R * 0.42, c, a)
 			else:
 				_draw_circle_note(pos, r, c, note, sc.find(note) + 1, a * dim, s, current, red)
+				if current and red <= 0.0 and GameState.rhythm_mode() > 0:
+					_draw_beat_ring(pos, r, a * dim, s)
 				var pv: Array = _combo.get("pitches")
 				if k < pv.size() and int(pv[k]) != 0:
 					_draw_pitch_mark(pos, r, int(pv[k]), a * dim, s)
@@ -699,11 +711,59 @@ class ComboView extends Control:
 		var lc := Color(1, 1, 1).lerp(col.lightened(0.6), 0.35).lerp(Color(1.0, 0.75, 0.7), red)
 		draw_string_outline(font, base, letter, HORIZONTAL_ALIGNMENT_CENTER, 80.0, fs, int(5.0 * s), Color(0, 0, 0, 0.55 * a))
 		draw_string(font, base, letter, HORIZONTAL_ALIGNMENT_CENTER, 80.0, fs, Color(lc.r, lc.g, lc.b, a))
-		if key > 0:
+		if key > 0 and GameState.fingering_mode():
+			_draw_fingering(Vector2(pos.x, pos.y + r + 10.0 * s), key - 1, a, s)
+		elif key > 0:
 			var kfs := int(13.0 * s)
 			var kb := Vector2(pos.x - 20.0, pos.y + r + 15.0 * s)
 			draw_string_outline(font, kb, str(key), HORIZONTAL_ALIGNMENT_CENTER, 40.0, kfs, int(4.0 * s), Color(0, 0, 0, 0.5 * a))
 			draw_string(font, kb, str(key), HORIZONTAL_ALIGNMENT_CENTER, 40.0, kfs, Color(1, 1, 1, 0.7 * a))
+
+	## The beat: a ring that closes on the circle, landing as the beat falls.
+	## Play the note as it lands.
+	func _draw_beat_ring(pos: Vector2, r: float, a: float, s: float) -> void:
+		var ph := float(_combo.call("beat_phase"))   # 0 on the beat
+		var k := 1.0 - ph                              # 0 .. 1 as the beat nears
+		var rr := r * lerpf(2.3, 1.0, k * k)
+		var near := clampf(1.0 - absf(float(_combo.call("beat_offset"))) / ComboS.GOOD_WIN, 0.0, 1.0)
+		var col := Color(1.0, 0.95, 0.75).lerp(Color(1.0, 0.85, 0.35), near)
+		draw_arc(pos, rr, 0.0, TAU, 48, Color(col.r, col.g, col.b, a * (0.25 + 0.6 * k)), (2.0 + 2.5 * near) * s, true)
+		if near > 0.0:
+			draw_arc(pos, r + 3.0 * s, 0.0, TAU, 48, Color(1.0, 0.9, 0.5, a * near * 0.8), 4.0 * s, true)
+		# the last judgement pops up over the circle
+		var jt := float(_combo.get("judge_t"))
+		var g := int(_combo.get("judge_grade"))
+		if g >= 0 and jt < 0.7:
+			var txt: String = ["OFF BEAT", "GOOD", "PERFECT"][g]
+			var jc: Color = [Color(0.8, 0.8, 0.85), Color(0.6, 1.0, 0.7), Color(1.0, 0.88, 0.4)][g]
+			var ja := a * (1.0 - jt / 0.7)
+			var fs := int(17.0 * s)
+			var y := pos.y - r - 34.0 * s - jt * 18.0 * s
+			draw_string_outline(font, Vector2(pos.x - 80.0, y), txt, HORIZONTAL_ALIGNMENT_CENTER, 160.0, fs, int(5.0 * s), Color(0, 0, 0, 0.6 * ja))
+			draw_string(font, Vector2(pos.x - 80.0, y), txt, HORIZONTAL_ALIGNMENT_CENTER, 160.0, fs, Color(jc.r, jc.g, jc.b, ja))
+		var streak := GameState.rhythm_streak
+		if streak >= 2:
+			var st := "%d on the beat" % streak
+			var sfs := int(12.0 * s)
+			draw_string(font, Vector2(pos.x - 80.0, pos.y + r + 36.0 * s), st, HORIZONTAL_ALIGNMENT_CENTER, 160.0, sfs, Color(1.0, 0.9, 0.6, 0.75 * a))
+
+	## The fingering for scale degree `deg`: four little holes, filled where
+	## a finger covers them.
+	func _draw_fingering(top: Vector2, deg: int, a: float, s: float) -> void:
+		if deg < 0 or deg >= GameState.FINGERINGS.size():
+			return
+		var mask: int = GameState.FINGERINGS[deg]
+		var held := GameState.held_holes()
+		var dr := 3.6 * s
+		for h in GameState.HOLES:
+			var c := top + Vector2((float(h) - 1.5) * 10.0 * s, 0.0)
+			var on := (mask >> h) & 1 == 1
+			var ok := ((held >> h) & 1 == 1) == on
+			draw_circle(c, dr + 1.2 * s, Color(0, 0, 0, 0.55 * a))
+			if on:
+				draw_circle(c, dr, Color(1.0, 0.95, 0.85, (1.0 if ok else 0.7) * a))
+			else:
+				draw_arc(c, dr * 0.8, 0.0, TAU, 14, Color(1, 1, 1, 0.55 * a), 1.3 * s, true)
 
 	## A played note: the circle bursts into a ring and rays, and settles into
 	## a small glowing bead.
@@ -901,6 +961,10 @@ func _ready() -> void:
 	_combo_view = ComboView.new()
 	_combo_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_game_ui.add_child(_combo_view)
+	# the tuning gauge, the bow's stroke and the harp's flick
+	_play_meter = PlayMeter.new()
+	_play_meter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_game_ui.add_child(_play_meter)
 
 	# help panel (right side)
 	_help = PanelContainer.new()
@@ -913,7 +977,7 @@ func _ready() -> void:
 	hv.add_theme_constant_override("separation", 4)
 	_help.add_child(hv)
 	hv.add_child(UI.label("CONTROLS", 15, UI.bold(), UI.GOLD))
-	for line in ["WASD  move   ·   Shift  sprint", "Space  jump (again in mid-air: double jump)", "C / Ctrl  dash   ·   M  map", "Click / F  play note", "1-7  play the notes of the scale", "Wheel  choose a note", "Q  wind platform (mid-air)", "V  switch instrument   ·   Tab  target enemy", "Hold right-click  zoom in", "Violin: hold click to bow  ·  1-7 change note", "R  flute: wind  ·  harp: sweep  ·  violin: fog shield", "Enemies: play their combo of notes, in order", "E  interact   ·   Esc  pause", "H  hide this panel"]:
+	for line in ["WASD  move   ·   Shift  sprint", "Space  jump (again in mid-air: double jump)", "C / Ctrl  dash   ·   M  map", "Click / F  play note", "1-7  play the notes (Classic)  ·  1-4  finger holes (Fingerings)", "Wheel  choose a note (Classic / gamepad)", "Flute & trumpet: hold, tune with the mouse, let go", "Q  wind platform (mid-air)", "V  switch instrument   ·   Tab  target enemy", "Hold right-click  zoom in", "Violin: hold click and sweep the mouse to bow", "R  flute: wind  ·  harp: sweep  ·  violin: fog shield", "Enemies: play their combo of notes, in order", "E  interact   ·   Esc  pause", "H  hide this panel"]:
 		hv.add_child(UI.label(line, 17, null, Color(1, 1, 1, 0.8)))
 	_game_ui.add_child(_help)
 
@@ -979,6 +1043,7 @@ var _player: Node
 var _bow_meter: Control
 var _boss_bar: Control
 var _combo_view: Control
+var _play_meter: Control
 var _empower: Control
 
 
@@ -1014,6 +1079,7 @@ func set_player(player: Node) -> void:
 	player.connect("wind_ready_changed", _on_wind)
 	(_map as MiniMap).player = player as Node3D
 	(_combo_view as ComboView).player = player
+	_play_meter.set("player", player)
 	_bar.set("player", player)
 	_bar.set("selected", int(player.get("selected_note")))
 	_on_wind(true)

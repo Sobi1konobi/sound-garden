@@ -476,12 +476,12 @@ Project, with "Export With Debug" unticked.
 | Dash (one in mid-air) | C / Ctrl | Right stick click |
 | Play the selected note | Left click / F | X |
 | Empowered Chord (when the meter is full), then 3-5 notes | X | Left stick click |
-| Play the notes of the region's scale | 1 to 7 (C-B in the forest, G-F♯ in the Highlands, B-A in the swamp, A-G♯ in the ocean) | |
+| Play the notes of the region's scale (Classic) · finger holes (Fingerings, see below) | 1 to 7 (C-B in the forest, G-F♯ in the Highlands, B-A in the swamp, A-G♯ in the ocean) | |
 | Choose a note | Mouse wheel | LB / RB |
 | Switch flute / harp / violin | V | D-pad up |
 | Target the next enemy (lock on; press again to cycle) | Tab | D-pad right |
 | Zoom in over the shoulder (hold; playing never zooms on its own) | Right click (hold) | |
-| Violin: bow (hold) · fog shield | Left click (hold) · R | |
+| Violin: bow (hold, sweep the mouse) · fog shield | Left click (hold) · R | |
 | Flute: wind platform (in mid-air) · Harp: sweep | R | B |
 | Wind platform (in mid-air) | Q | D-pad down |
 | Interact / listen / read | E | Y |
@@ -491,6 +491,17 @@ Project, with "Export With Debug" unticked.
 | Open the map | M | Back |
 | Minimap on/off | Settings | |
 | Show frame rate | F3 | |
+
+### Playing technique (Settings → Playing)
+
+Playing an instrument is a skill, not just a key press. Each part can be turned down or off in **Settings → Playing**, and **Notes: Classic (1-7)** with **Tuning: Off**, **Rhythm: Off** and **Bow & pluck with mouse** unticked plays exactly as before. A gamepad always plays the selected note directly.
+
+| Setting | What it does |
+|---|---|
+| **Notes: Fingerings (1-4 + click)** (default) | Keys 1-4 are four finger holes. Hold a shape, then click (or F) to play. The low notes take more fingers: root `1+2+3+4`, 2nd `1+2+3`, 3rd `1+2`, 4th `1`; the upper notes are the same shapes with finger 1 lifted: 5th `2+3+4`, 6th `2+3`, 7th `2`. The note bar and each enemy's combo show the shapes. |
+| **Tuning: Easy / Normal / Hard** (flute & trumpet) | Holding play starts the note slightly flat or sharp. Push the mouse up (sharper) or down (flatter) to bring the marker into the gold band, then let go to play it. Out of tune, or out of breath (about 2.6 s), the note cracks and nothing hears it. Boss fights narrow the band. A faint reference tone plays with it, so you can also tune by ear. |
+| **Rhythm: On-beat bonus / Strict** | Every combo pulses on a beat: a ring closes on the next note and a soft tick marks the beat. Notes on the beat get PERFECT or GOOD. Every 6 on-beat notes in a row add a point of Empowered Chord charge, and a whole combo on the beat charges it twice. With Strict, an off-beat note breaks the combo. |
+| **Bow & pluck with mouse** | Violin: hold click and sweep the mouse left and right to bow. Faster is louder, the beam only works while the bow moves, and the bow has to turn round at each end. Changing the fingering mid-stroke changes the note. Harp: choose the note, then flick the mouse sideways to pluck it within 0.7 s; a sharper flick is louder. |
 
 ### Testing shortcuts (only when run from the Godot editor)
 
