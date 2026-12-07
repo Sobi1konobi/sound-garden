@@ -24,6 +24,10 @@ const FAIL_TIME := 0.8      # the red shatter before the combo floats back in
 const ROUND_TIME := 1.0     # a boss round clearing before the next floats in
 const DONE_TIME := 0.7      # the finale
 const DEFEAT_DELAY := 0.3   # the circles fly in, then the creature breaks
+# rhythm: the combo pulses on a beat; notes played on it hit harder
+const BEAT_FIRST := 0.9     # the first beat, after the circles float in
+const PERFECT_WIN := 0.075  # seconds either side of the beat
+const GOOD_WIN := 0.15
 
 enum { IGNORED, HIT, MISS, ROUND, DONE }
 
@@ -53,6 +57,14 @@ var hit_t: Array[float] = []   # time since each circle was played (-1: not yet)
 var finished := false
 var _seed := 0
 var _by_chord := false      # this blow came from an Empowered Chord
+## Beats per minute of this creature's pulse (bosses run a little faster).
+var bpm := 92.0
+## Every note of this combo so far landed on the beat.
+var all_on_beat := true
+## The last timing judgement (2 perfect, 1 good, 0 off) and the time since.
+var judge_grade := -1
+var judge_t := 99.0
+var _judging := true        # off for debug skips and the chord
 
 
 ## Gives `enemy` a combo of `notes` notes (and `rounds` rounds for a boss).
@@ -151,6 +163,7 @@ func _make_seq() -> void:
 			pitches[pick] = -1 if rng.randf() < 0.5 else 1
 	progress = 0
 	shown_t = 0.0
+	all_on_beat = true
 
 
 func _distinct() -> int:
@@ -159,6 +172,37 @@ func _distinct() -> int:
 		if not seen.has(n):
 			seen.append(n)
 	return seen.size()
+
+
+## Seconds between beats.
+func beat_period() -> float:
+	return 60.0 / (bpm * (1.12 if rounds > 1 else 1.0))
+
+
+## Signed seconds from the nearest beat (negative: early).
+func beat_offset() -> float:
+	var p := beat_period()
+	var t := shown_t - BEAT_FIRST
+	var k := maxf(roundf(t / p), 0.0)
+	return t - k * p
+
+
+## 0..1 through the current beat (0 = on the beat), for the HUD's pulse.
+func beat_phase() -> float:
+	var t := shown_t - BEAT_FIRST
+	if t < 0.0:
+		return 1.0 + t / beat_period()
+	return fposmod(t / beat_period(), 1.0)
+
+
+## 2 perfect, 1 good, 0 off beat.
+func _grade() -> int:
+	var d := absf(beat_offset())
+	if d <= PERFECT_WIN:
+		return 2
+	if d <= GOOD_WIN:
+		return 1
+	return 0
 
 
 ## True while the circles are mid-animation and can't take a note.
@@ -178,6 +222,24 @@ func input(n: int) -> int:
 		if t - int(GameState.get_meta("pitch_hint_ms", 0)) > 6000:
 			GameState.set_meta("pitch_hint_ms", t)
 			GameState.show_message("Right note, wrong pitch! That one must ring %s on the Tide Trumpet.\n(Switch to the trumpet with V, and scroll the mouse wheel to change its pitch.)" % GameState.PITCH_NAMES[need], 4.0)
+	var rhythm := GameState.rhythm_mode() if _judging and not _by_chord else 0
+	if n == seq[progress] and pitch_ok and rhythm > 0:
+		var g := _grade()
+		judge_grade = g
+		judge_t = 0.0
+		GameState.rhythm_judged.emit(g, _point())
+		if g > 0:
+			GameState.rhythm_streak += 1
+			if g == 2:
+				_perfect_fx(n)
+			if GameState.rhythm_streak % GameState.RHYTHM_STREAK_STEP == 0 and not GameState.empower_full():
+				GameState.add_empower(1)
+				Audio.play("chord_ok", -12.0, 1.3)
+		else:
+			GameState.rhythm_streak = 0
+			all_on_beat = false
+			if rhythm == 2:
+				pitch_ok = false   # strict: an off-beat note breaks the combo like a wrong one
 	if n == seq[progress] and pitch_ok:
 		hit_t[progress] = 0.0
 		progress += 1
@@ -189,6 +251,9 @@ func input(n: int) -> int:
 				done_t = 0.0
 				if not _by_chord:
 					GameState.add_empower(1)
+					# a whole combo on the beat charges the chord twice as fast
+					if rhythm > 0 and all_on_beat and length >= 3:
+						GameState.add_empower(1)
 				host.remove_from_group("combo_enemy")
 				_finale_fx()
 				var h := host
@@ -208,6 +273,7 @@ func input(n: int) -> int:
 		return HIT
 	fail_t = 0.0
 	fail_at = progress
+	GameState.rhythm_streak = 0
 	_miss_fx()
 	if host.has_method("on_combo_note"):
 		host.call("on_combo_note", false)
@@ -234,7 +300,9 @@ func debug_finish_round() -> void:
 		return
 	ensure()
 	progress = length - 1
+	_judging = false
 	input(seq[progress])
+	_judging = true
 
 
 ## Starts over from the first round with fresh notes (a boss fight reset).
@@ -258,6 +326,7 @@ func retire() -> void:
 
 func _process(delta: float) -> void:
 	shown_t += delta
+	judge_t += delta
 	for k in hit_t.size():
 		if hit_t[k] >= 0.0:
 			hit_t[k] += delta
@@ -269,6 +338,7 @@ func _process(delta: float) -> void:
 			for k in hit_t.size():
 				hit_t[k] = -1.0
 			shown_t = 0.0
+			all_on_beat = true
 	if round_t >= 0.0:
 		round_t += delta
 		if round_t >= ROUND_TIME:
@@ -290,6 +360,15 @@ func _hit_fx(n: int) -> void:
 	var world := host.get_parent()
 	FX.sparkle_burst(world, p, col.lightened(0.3), 10, 2.2, 0.14)
 	FX.flash(world, p, col, 0.9, 0.18, 0.8)
+
+
+## A note right on the beat rings out brighter.
+func _perfect_fx(n: int) -> void:
+	var col: Color = GameState.NOTE_COLORS[n]
+	var p := _point()
+	var world := host.get_parent()
+	FX.sparkle_burst(world, p, Color(1.0, 0.95, 0.75), 16, 3.2, 0.16)
+	FX.flash(world, p, col.lightened(0.4), 1.4, 0.22, 1.2)
 
 
 func _miss_fx() -> void:

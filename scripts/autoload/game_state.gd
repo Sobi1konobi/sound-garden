@@ -149,6 +149,11 @@ var settings := {
 	"vsync": true,
 	"quality": 2, # 0 low, 1 medium, 2 high
 	"minimap": true,
+	# how instruments are played (see the "Playing" section in Settings)
+	"play_style": 1,      # 0 classic (1-7 play the notes), 1 fingerings (hold 1-4, then click to blow)
+	"tuning": 2,          # every instrument: 0 off, 1 easy, 2 normal, 3 hard (tune the held note with the mouse)
+	"rhythm": 1,          # combat: 0 off, 1 on-beat bonus, 2 strict (off-beat notes break the combo)
+	"string_strokes": true,   # violin: move the mouse to bow  ·  harp: flick the mouse to pluck
 }
 
 const SKIN_TONES: Array[Color] = [
@@ -236,6 +241,71 @@ func _ready() -> void:
 
 func has_note(i: int) -> bool:
 	return i >= 0 and i < NOTE_COUNT and notes_found[i]
+
+
+# ---------------------------------------------------------------- playing technique
+
+## Fingerings: which of the four finger holes (the note_1..note_4 keys,
+## 1-4 by default) are covered for each degree of the scale. The low
+## register keeps the first finger down and lifts from the bottom; the upper
+## register is the same shapes with the first finger lifted. The root takes
+## all four fingers, so low notes are the hardest to grab quickly.
+const FINGERINGS: Array[int] = [
+	0b1111,   # 1st degree   1 2 3 4
+	0b0111,   # 2nd          1 2 3
+	0b0011,   # 3rd          1 2
+	0b0001,   # 4th          1
+	0b1110,   # 5th            2 3 4
+	0b0110,   # 6th            2 3
+	0b0010,   # 7th            2
+]
+const HOLES := 4
+
+## True when notes are chosen by fingering (hold holes, then blow / bow / pluck).
+func fingering_mode() -> bool:
+	return int(settings.get("play_style", 1)) == 1
+
+
+## The holes being covered right now, as a bit mask (bit k = note_{k+1}).
+func held_holes() -> int:
+	var m := 0
+	for k in HOLES:
+		if Input.is_action_pressed("note_%d" % (k + 1)):
+			m |= 1 << k
+	return m
+
+
+## The scale degree (0-6) a hole mask fingers, or -1 for no fingering.
+func degree_for_holes(mask: int) -> int:
+	return FINGERINGS.find(mask)
+
+
+## The note (0-9) the held fingering plays in this region's scale, or -1.
+func fingered_note() -> int:
+	var d := degree_for_holes(held_holes())
+	return -1 if d < 0 else int(scale()[d])
+
+
+## How strict the tuning is: [start offset min, max, in-tune
+## zone, wobble] in semitones. Empty when tuning is off.
+func tuning_params() -> Array:
+	match int(settings.get("tuning", 2)):
+		1: return [0.3, 0.6, 0.24, 0.03]
+		2: return [0.4, 0.9, 0.15, 0.05]
+		3: return [0.55, 1.2, 0.09, 0.08]
+	return []
+
+
+func rhythm_mode() -> int:
+	return int(settings.get("rhythm", 1))
+
+
+## On-beat notes in a row (any creature). Every RHYTHM_STREAK_STEP of them
+## adds a point of Empowered Chord charge.
+var rhythm_streak := 0
+const RHYTHM_STREAK_STEP := 6
+## The last timing judgement, for the HUD: 2 perfect, 1 good, 0 off beat.
+signal rhythm_judged(grade: int, pos: Vector3)
 
 
 ## The seven notes of the current region's scale, in scale order.
