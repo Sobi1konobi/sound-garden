@@ -977,7 +977,7 @@ func _ready() -> void:
 	hv.add_theme_constant_override("separation", 4)
 	_help.add_child(hv)
 	hv.add_child(UI.label("CONTROLS", 15, UI.bold(), UI.GOLD))
-	for line in ["WASD  move   ·   Shift  sprint", "Space  jump (again in mid-air: double jump)", "C / Ctrl  dash   ·   M  map", "Click / F  play note", "1-7  play the notes (Classic)  ·  1-4  finger holes (Fingerings)", "Wheel  choose a note (Classic / gamepad)", "Flute & trumpet: hold, tune with the mouse, let go", "Q  wind platform (mid-air)", "V  switch instrument   ·   Tab  target enemy", "Hold right-click  zoom in", "Violin: hold click and sweep the mouse to bow", "R  flute: wind  ·  harp: sweep  ·  violin: fog shield", "Enemies: play their combo of notes, in order", "E  interact   ·   Esc  pause", "H  hide this panel"]:
+	for line in ["WASD  move   ·   Shift  sprint", "Space  jump (again in mid-air: double jump)", "C / Ctrl  dash   ·   M  map", "Click / F  play note", "1-7  play the notes (Classic)  ·  1-4  finger holes (Fingerings)", "Wheel  choose a note (Classic / gamepad)", "Tuning: mouse up / down until the pitch gauge reads IN TUNE", "Q  wind platform (mid-air)", "V  switch instrument   ·   Tab  target enemy", "Hold right-click  zoom in", "Violin: hold click and sweep the mouse to bow", "R  flute: wind  ·  harp: sweep  ·  violin: fog shield", "Enemies: play their combo of notes, in order", "E  interact   ·   Esc  pause", "H  hide this panel"]:
 		hv.add_child(UI.label(line, 17, null, Color(1, 1, 1, 0.8)))
 	_game_ui.add_child(_help)
 

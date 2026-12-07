@@ -158,6 +158,8 @@ var _tune_src := ""
 var _tune_player: AudioStreamPlayer
 var _tune_ref: AudioStreamPlayer
 var _tune_tw: Tween
+var _tune_inst := ""              # the instrument the held note is tuned on
+var _vbase := 1.0                 # the violin's in-tune pitch_scale for its note
 var _holes := 0
 var _holes_t := 0.0
 ## Violin bowing with the mouse: how hard the bow is moving (0..1) and where
@@ -1413,11 +1415,18 @@ func _violin_press(i: int) -> bool:
 	if i != _bow_note or combo_target != null:
 		_bow_note = i
 		_start_violin_sound(i)
+		# with tuning on, the bowed note has to be brought into tune too
+		if not GameState.tuning_params().is_empty():
+			if not tuning or _tune_inst != "violin":
+				_tune_cancel()
+				_tune_begin(i, "")
+			tune_note = i
 		if _strokes_on():
 			# the note lands when the bow moves (see _technique_step)
 			bow_energy = maxf(bow_energy, 0.3)
-			_bow_landed = false
 			_vplayer.volume_db = _bow_volume()
+		if _strokes_on() or tuning:
+			_bow_landed = false
 		else:
 			GameState.note_played.emit(i, global_position)
 		if not GameState.get_meta("hint_violin", false):
@@ -1425,7 +1434,7 @@ func _violin_press(i: int) -> bool:
 			var change := "Change your fingering (1-4)" if GameState.fingering_mode() else "Press 1-7"
 			var bowing := "Hold the click and sweep the mouse left and right to bow: faster is louder. When the bow reaches its end, turn it round." if _strokes_on() else "Hold the click to keep bowing."
 			GameState.show_message("%s %s while you bow to change note: that's how melodies are held.\nR raises a fog shield. Both tire your bow arm." % [bowing, change], 8.0)
-		return not _strokes_on()
+		return _bow_landed
 	return true
 
 
@@ -1437,12 +1446,16 @@ func _start_violin_sound(i: int) -> void:
 	if _vtween != null:
 		_vtween.kill()
 	_vplayer.stream = sp[0]
-	_vplayer.pitch_scale = sp[1]
+	_vbase = sp[1]
+	_vplayer.pitch_scale = sp[1] * (pow(2.0, tune_off / 12.0) if tuning else 1.0)
 	_vplayer.volume_db = -2.0
 	_vplayer.play()
 
 
 func _end_bow() -> void:
+	if tuning and _tune_inst == "violin":
+		tuning = false
+		_tune_src = ""
 	if _bow_note < 0:
 		return
 	_bow_note = -1
@@ -1494,7 +1507,7 @@ func _violin_step(delta: float) -> void:
 			_bow_rest = 1.4
 			GameState.show_message("Your bow arm gives out. Rest it a moment.", 2.0)
 			_end_bow()
-		elif not strokes or bow_energy > 0.2:
+		elif (not strokes or bow_energy > 0.2) and in_tune():
 			_aim_beam(delta)
 		else:
 			# the bow has stopped: the string falls quiet and the beam fades
@@ -1634,6 +1647,8 @@ func _press_note(i: int, src: String, from_pad: bool) -> void:
 		"harp":
 			if _strokes_on() and not from_pad:
 				_arm_pluck(i)
+			elif not GameState.tuning_params().is_empty() and not from_pad:
+				_tune_begin(i, src)
 			else:
 				_try_play(i)
 		_:
@@ -1679,17 +1694,19 @@ func _technique_step(delta: float) -> void:
 		_bow_px = 0.0
 		var want := clampf(spd / 420.0, 0.0, 1.0) if _stroking() else 0.0
 		bow_energy = lerpf(bow_energy, want, 1.0 - exp(-delta * (9.0 if want > bow_energy else 5.0)))
-		if _bow_note >= 0 and not _bow_landed and bow_energy > 0.3:
-			# the bow bites: the note sounds for the creatures and puzzles
-			_bow_landed = true
-			GameState.note_played.emit(_bow_note, global_position)
-			_combo_note(_bow_note)
+	if _bow_note >= 0 and not _bow_landed and (bow_energy > 0.3 or not _strokes_on()) and in_tune():
+		# the bow bites (and the note is in tune): creatures and puzzles hear it
+		_bow_landed = true
+		GameState.note_played.emit(_bow_note, global_position)
+		_combo_note(_bow_note)
 	# the harp: a note waiting for its flick
 	if pluck_note >= 0:
 		pluck_t -= delta
 		_flick_px = maxf(_flick_px - delta * 260.0, 0.0)
 		if pluck_t <= 0.0 or not control_enabled or GameState.instrument != "harp":
 			pluck_note = -1
+			if tuning and _tune_inst == "harp":
+				_tune_stop(true)
 			if control_enabled:
 				Audio.play("dead_string" if Audio.has_stream("dead_string") else "echo_fail", -14.0, 1.2)
 				_hint_once("hint_flick", "Flick the mouse sideways to pluck the string: a sharper flick plucks louder.", 4.0)
@@ -1713,12 +1730,13 @@ func _is_boss_fight() -> bool:
 
 
 func _tune_begin(i: int, src: String) -> void:
-	if not control_enabled or _play_cd > 0.0 or tuning:
+	if not control_enabled or tuning or (_play_cd > 0.0 and GameState.instrument != "violin"):
 		return
 	if _tune_tw != null:
 		_tune_tw.kill()
 	var p: Array = GameState.tuning_params()
 	tuning = true
+	_tune_inst = GameState.instrument
 	tune_note = i
 	tune_t = 0.0
 	_tune_src = src
@@ -1726,17 +1744,29 @@ func _tune_begin(i: int, src: String) -> void:
 	tune_zone = float(p[2]) * (0.75 if _is_boss_fight() else 1.0)
 	_tune_wobble = float(p[3])
 	tune_off = _tune_base
-	var tone := Audio.tuning_tone()
-	for pl in [_tune_player, _tune_ref]:
-		var ap := pl as AudioStreamPlayer
-		ap.stream = tone
-		ap.play()
-	_tune_player.volume_db = -7.0
-	_tune_ref.volume_db = -24.0
+	# the violin bends its own sound; the others hold a tone you can tune by ear
+	if _tune_inst != "violin":
+		var tone := Audio.tuning_tone()
+		for pl in [_tune_player, _tune_ref]:
+			var ap := pl as AudioStreamPlayer
+			ap.stream = tone
+			ap.play()
+		_tune_player.volume_db = -7.0 if _tune_inst != "harp" else -13.0
+		_tune_ref.volume_db = -24.0
 	_tune_pitch()
 	_play_pose = 0.6
 	_aim_linger = 0.9
-	_hint_once("hint_tuning", "Hold the note and push the mouse up (sharper) or down (flatter) until the marker sits in the gold band, then let go.\nListen too: the wobble slows as you get close.", 7.0)
+	var how := "Hold the note and push the mouse up (sharper) or down (flatter) until the pitch gauge beside the note bar lights its middle dot: IN TUNE."
+	match _tune_inst:
+		"violin": how += "\nOn the violin, the note only reaches anything once it's in tune."
+		"harp": how += "\nThen pluck it." if _strokes_on() else "\nThen let go to pluck it."
+		_: how += "\nThen let go. Listen too: the wobble slows as you get close."
+	_hint_once("hint_tuning_" + _tune_inst, how, 7.0)
+
+
+## The held note is in tune (or nothing is being tuned).
+func in_tune() -> bool:
+	return not tuning or absf(tune_off) <= tune_zone
 
 
 ## The breath left for the held note, 0..1 (the HUD shows it).
@@ -1752,18 +1782,22 @@ func _tune_freq(i: int) -> float:
 
 
 func _tune_pitch() -> void:
+	if _tune_inst == "violin":
+		if _vplayer.playing:
+			_vplayer.pitch_scale = _vbase * pow(2.0, tune_off / 12.0)
+		return
 	var f := _tune_freq(tune_note)
 	_tune_ref.pitch_scale = f / Audio.TUNE_HZ
 	_tune_player.pitch_scale = f / Audio.TUNE_HZ * pow(2.0, tune_off / 12.0)
 
 
 func _tune_step(delta: float) -> void:
-	if not control_enabled or _carry_t >= 0.0 or not (GameState.instrument in ["flute", "trumpet"]):
+	if not control_enabled or _carry_t >= 0.0 or GameState.instrument != _tune_inst:
 		_tune_cancel()
 		return
 	tune_t += delta
 	# a new fingering mid-breath changes the note, keeping how far off it is
-	if GameState.fingering_mode():
+	if GameState.fingering_mode() and _tune_inst != "violin":
 		var fn := GameState.fingered_note()
 		if fn >= 0 and fn != tune_note and GameState.has_note(fn) and _holes_t >= 0.05:
 			tune_note = fn
@@ -1771,7 +1805,7 @@ func _tune_step(delta: float) -> void:
 	_tune_pitch()
 	_play_pose = maxf(_play_pose, 0.3)
 	_aim_linger = maxf(_aim_linger, 0.3)
-	if tune_t >= BREATH_TIME:
+	if tune_t >= BREATH_TIME and _tune_inst != "violin":
 		_tune_crack("Out of breath! Tune the note and let go before your breath runs out.")
 
 
@@ -1787,7 +1821,7 @@ func _tune_end() -> void:
 	if absf(tune_off) > tune_zone:
 		var which := "sharp" if tune_off > 0.0 else "flat"
 		var fix := "down" if tune_off > 0.0 else "up"
-		_tune_crack("Too %s! Move the mouse %s until the marker sits in the gold band, then let go." % [which, fix])
+		_tune_crack("Too %s! Move the mouse %s until the pitch gauge by the note bar reads IN TUNE, then let go." % [which, fix])
 		return
 	var sweet := absf(tune_off) <= tune_zone * 0.4
 	_tune_stop(false)
@@ -1800,6 +1834,7 @@ func _tune_end() -> void:
 
 func _tune_crack(msg: String) -> void:
 	_tune_stop(true)
+	pluck_note = -1
 	_play_cd = 0.25
 	Audio.play("echo_fail", -13.0, 1.5)
 	var t := Time.get_ticks_msec()
@@ -1852,6 +1887,10 @@ func _arm_pluck(i: int) -> void:
 	pluck_t = PLUCK_WINDOW
 	_flick_px = 0.0
 	_play_pose = 0.5
+	if not GameState.tuning_params().is_empty():
+		# tune the string first (mouse up / down), then flick to pluck
+		_tune_begin(i, "")
+		pluck_t = BREATH_TIME
 	_hint_once("hint_pluck", "Harp: after you choose the note, flick the mouse sideways to pluck it. A sharp flick plucks loud, a gentle one soft.", 6.0)
 
 
@@ -1861,6 +1900,13 @@ func _do_pluck(strength: float) -> void:
 	_flick_px = 0.0
 	if i < 0 or not control_enabled:
 		return
+	if tuning:
+		if not in_tune():
+			var which := "sharp" if tune_off > 0.0 else "flat"
+			_tune_crack("Too %s! Tune the string (mouse up or down) until the pitch gauge reads IN TUNE, then flick." % which)
+			return
+		i = tune_note
+		_tune_stop(false)
 	_play_cd = 0.0
 	if GameState.instrument != "harp":
 		return

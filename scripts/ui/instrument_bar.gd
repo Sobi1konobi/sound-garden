@@ -56,7 +56,13 @@ var _notes: Array = []         # drifting music notes: {p, v, life, max, size, k
 var _sparks: Array = []        # twinkles: {p, life, max, size}
 var _spawn_t := 0.0
 var _shown_charge := 0.0
-var _pitch_shown := 0.0     # eases toward the trumpet's pitch
+var _pitch_shown := 0.0     # eases toward the trumpet's pitch (or the held note's tuning)
+## A held note being tuned with the mouse: the pitch gauge shows how far
+## off it is (top: sharp, middle dot: in tune, bottom: flat).
+var _tune_on := false
+var _tune_level := 0.0
+var _tune_in := false
+var _tune_off := 0.0
 var _pitch_flash := 0.0
 
 
@@ -97,7 +103,9 @@ func _process(delta: float) -> void:
 	_t += delta
 	_sw = minf(_sw + delta / 0.75, 1.0)
 	_shown_charge = move_toward(_shown_charge, float(GameState.empower), delta * 3.0)
-	_pitch_shown = lerpf(_pitch_shown, float(GameState.trumpet_pitch), clampf(delta * 12.0, 0.0, 1.0))
+	_update_tuning()
+	var want := _tune_level if _tune_on else float(GameState.trumpet_pitch)
+	_pitch_shown = lerpf(_pitch_shown, want, clampf(delta * (18.0 if _tune_on else 12.0), 0.0, 1.0))
 	_pitch_flash = maxf(_pitch_flash - delta * 2.5, 0.0)
 	# drifting notes rise off the right-hand emblem; twinkles come and go
 	_spawn_t -= delta
@@ -168,7 +176,7 @@ func _draw() -> void:
 		draw_texture(wt, Vector2(WIND_X + 40.0 * (1.0 - e), _emblem_y(wt)), Color(1, 1, 1, wa))
 	_draw_wind_text(th, e)
 	_draw_slots(th)
-	if _inst == "trumpet" and GameState.has_trumpet:
+	if (_inst == "trumpet" and GameState.has_trumpet) or _tune_on or not GameState.tuning_params().is_empty():
 		_draw_pitch_gauge(th, e)
 	_draw_pill(th)
 	_draw_switch_hint(th)
@@ -433,6 +441,21 @@ func _draw_wind_text(th: Dictionary, e: float) -> void:
 	draw_string(font, c + Vector2(-w * 0.5, 6.5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, col.lightened(0.4))
 
 
+## Reads the held note's tuning from the traveler.
+func _update_tuning() -> void:
+	var pl := get_tree().get_first_node_in_group("player") if is_inside_tree() else null
+	_tune_on = pl != null and bool(pl.get("tuning"))
+	if not _tune_on:
+		return
+	_tune_off = float(pl.get("tune_off"))
+	var zone := maxf(float(pl.get("tune_zone")), 0.01)
+	var a := absf(_tune_off)
+	_tune_in = a <= zone
+	# inside the zone the middle dot leads; past it the chevrons take over
+	var lvl := a / zone * 0.45 if _tune_in else 0.5 + clampf((a - zone) / 0.7, 0.0, 1.0) * 0.5
+	_tune_level = lvl * signf(_tune_off)
+
+
 ## The trumpet's pitch: a little brass gauge of three steps - HIGH, MIDDLE,
 ## LOW - with the current one blazing. The mouse wheel moves it.
 func _draw_pitch_gauge(th: Dictionary, e: float) -> void:
@@ -467,12 +490,16 @@ func _draw_pitch_gauge(th: Dictionary, e: float) -> void:
 				var oy := y + (j * 6.0 - 3.0) * (1.0 if up else -1.0)
 				var pts := PackedVector2Array([Vector2(cx - 9.0, oy + hy * 0.5), Vector2(cx, oy - hy * 0.5), Vector2(cx + 9.0, oy + hy * 0.5)])
 				draw_polyline(pts, col, 3.0 + on, true)
-	var pname: String = GameState.PITCH_NAMES[GameState.trumpet_pitch]
+	var pname: String = GameState.PITCH_NAMES[GameState.trumpet_pitch] if _inst == "trumpet" else "PITCH"
+	if _tune_on:
+		pname = "IN TUNE" if _tune_in else ("SHARP" if _tune_off > 0.0 else "FLAT")
+		if _tune_in:
+			draw_circle(Vector2(cx, SLOT_Y), 19.0, Color(1.0, 0.9, 0.5, (0.25 + 0.15 * sin(_t * 12.0)) * e))
 	var w := font.get_string_size(pname, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	var lp := Vector2(cx - w * 0.5, r.end.y + 16.0)
 	draw_string_outline(font, lp, pname, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, 5, Color(0, 0, 0, 0.85 * e))
 	draw_string(font, lp, pname, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(glow.lightened(0.35), e))
-	var hint := "WHEEL"
+	var hint := "MOUSE" if _tune_on or _inst != "trumpet" else "WHEEL"
 	var hw := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 	draw_string(font, Vector2(cx - hw * 0.5, r.position.y - 6.0), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 0.95, 0.85, 0.6 * e))
 

@@ -151,7 +151,7 @@ var settings := {
 	"minimap": true,
 	# how instruments are played (see the "Playing" section in Settings)
 	"play_style": 1,      # 0 classic (1-7 play the notes), 1 fingerings (hold 1-4, then click to blow)
-	"tuning": 2,          # flute & trumpet: 0 off, 1 easy, 2 normal, 3 hard (hold the note, tune it with the mouse)
+	"tuning": 2,          # every instrument: 0 off, 1 easy, 2 normal, 3 hard (tune the held note with the mouse)
 	"rhythm": 1,          # combat: 0 off, 1 on-beat bonus, 2 strict (off-beat notes break the combo)
 	"string_strokes": true,   # violin: move the mouse to bow  ·  harp: flick the mouse to pluck
 }
@@ -286,7 +286,7 @@ func fingered_note() -> int:
 	return -1 if d < 0 else int(scale()[d])
 
 
-## How strict the flute & trumpet tuning is: [start offset min, max, in-tune
+## How strict the tuning is: [start offset min, max, in-tune
 ## zone, wobble] in semitones. Empty when tuning is off.
 func tuning_params() -> Array:
 	match int(settings.get("tuning", 2)):
